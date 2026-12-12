@@ -147,7 +147,7 @@ class KafkaCheck extends BaseCheck
 
     private function resolveBrokersFromParams(): array
     {
-        if (!Yii::$app) {
+        if (!class_exists(Yii::class, false) || !Yii::$app) {
             return [];
         }
 
@@ -178,8 +178,9 @@ class KafkaCheck extends BaseCheck
 
     private function checkWithRdkafka(array $brokers): array
     {
-        $producer = new \RdKafka\Producer();
-        $producer->addBrokers(implode(',', $brokers));
+        $config = new \RdKafka\Conf();
+        $config->set('bootstrap.servers', implode(',', $brokers));
+        $producer = new \RdKafka\Producer($config);
 
         $topic = null;
         if (!empty($this->topic)) {

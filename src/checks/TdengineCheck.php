@@ -95,7 +95,7 @@ class TdengineCheck extends BaseCheck
 
     private function resolveTargetFromParams(): ?array
     {
-        if (!Yii::$app) {
+        if (!class_exists(Yii::class, false) || !Yii::$app) {
             return null;
         }
 

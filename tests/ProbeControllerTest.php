@@ -48,15 +48,35 @@ class ProbeControllerTest extends TestCase
 
     public function testInvalidProbeSelectionsCannotReportReady(): void
     {
-        foreach (['', ', ', 'db,missing', ['db']] as $selector) {
+        foreach (['', ', ', "\xFF", 'db,missing', ['db']] as $selector) {
             $params = ['checks' => $selector];
             $this->assertSame('not-ready', Yii::$app->runAction('health/readyz', $params));
             $this->assertSame(400, Yii::$app->response->statusCode);
             $report = Yii::$app->runAction('health/healthz', $params);
             $this->assertFalse($report['ready']);
             $this->assertArrayHasKey('error', $report);
+            $this->assertNotFalse(json_encode($report));
             $this->assertSame(400, Yii::$app->response->statusCode);
         }
+    }
+
+    public function testFullReportsKeepDiscoveryAndFailureDetailsAfterLightweightProbe(): void
+    {
+        $probe = Yii::$app->runAction('health/healthz');
+        $this->assertSame('skipped', $probe['status']);
+        $this->assertTrue($probe['ready']);
+        $this->assertArrayNotHasKey('checks', $probe);
+        $this->assertSame(200, Yii::$app->response->statusCode);
+
+        $report = Yii::$app->runAction('health/json');
+        $this->assertSame(['db', 'secondary'], array_column($report['checks'], 'id'));
+        $this->assertArrayHasKey('error', $report['checks'][1]['meta']);
+        $this->assertSame(503, Yii::$app->response->statusCode);
+        $this->assertSame('critical', Yii::$app->runAction('health/summary'));
+        $this->assertStringContainsString('DB (secondary)', Yii::$app->runAction('health/index'));
+        $this->assertSame(503, Yii::$app->response->statusCode);
+        $this->assertSame('ok', Yii::$app->runAction('health/livez'));
+        $this->assertSame(200, Yii::$app->response->statusCode);
     }
 
     public function testProbeRouteWorksWhenTheHostsUrlRuleCacheIsUnavailable(): void

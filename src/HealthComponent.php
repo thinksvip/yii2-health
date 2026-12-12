@@ -11,6 +11,8 @@ use Xincheng\Health\checks\DbCheck;
 
 class HealthComponent extends Component
 {
+    use RunsHealthChecks;
+
     public $checks = [];
     public $autoDiscover = true;
     public $autoRegisterRoutes = true;
@@ -22,91 +24,9 @@ class HealthComponent extends Component
         $this->bootstrapDefaults();
     }
 
-    public function runChecks(): array
+    protected function logSlowCheck(string $message): void
     {
-        return $this->runChecksFiltered(null);
-    }
-
-    public function runChecksByIds(array $ids): array
-    {
-        $ids = array_values(array_filter(array_map('strval', $ids), static function (string $id) {
-            return $id !== '';
-        }));
-
-        if (empty($ids)) {
-            return $this->runChecksFiltered(static function () {
-                return false;
-            });
-        }
-
-        $set = array_fill_keys($ids, true);
-
-        return $this->runChecksFiltered(static function (HealthCheckInterface $check) use ($set) {
-            return isset($set[$check->getId()]);
-        });
-    }
-
-    public function runChecksFiltered(?callable $predicate = null): array
-    {
-        $startedAt = microtime(true);
-        $checkObjects = $this->buildChecks();
-        if ($predicate !== null) {
-            $checkObjects = array_values(array_filter($checkObjects, $predicate));
-        }
-        $results = [];
-
-        foreach ($checkObjects as $check) {
-            $checkStartTime = microtime(true);
-            $results[] = $check->run();
-
-            // 记录单个检查的异常耗时告警（超过10秒）
-            $checkDuration = microtime(true) - $checkStartTime;
-            if ($checkDuration > 10) {
-                Yii::warning(sprintf(
-                    'Health check "%s" took %.2f seconds, which is unusually long',
-                    $check->getId(),
-                    $checkDuration
-                ), __METHOD__);
-            }
-        }
-
-        $status = $this->calculateStatus($results);
-
-        return [
-            'status' => $status,
-            'timestamp' => time(),
-            'duration' => round((microtime(true) - $startedAt) * 1000, 2),
-            'checks' => array_map(static function (CheckResult $result) {
-                return $result->toArray();
-            }, $results),
-        ];
-    }
-
-    public function formatText(array $report): string
-    {
-        $lines = [];
-        $lines[] = sprintf('Overall: %s (%sms)', $report['status'], $report['duration']);
-        foreach ($report['checks'] as $check) {
-            $meta = $check['meta'] ?? [];
-            $detail = $meta['reason'] ?? ($meta['error'] ?? '');
-            if ($detail === '' && !empty($meta)) {
-                $detail = json_encode($meta, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            }
-            $lines[] = sprintf(
-                '- %s: %s (%sms)%s',
-                $check['id'],
-                $check['status'],
-                $check['duration'],
-                $detail ? ' - ' . $detail : ''
-            );
-        }
-
-        return implode(PHP_EOL, $lines);
-    }
-
-    public function getHttpStatusCode(string $status): int
-    {
-        return $status === CheckResult::STATUS_CRITICAL ? 503 : 200;
+        Yii::warning($message, self::class . '::runChecksFiltered');
     }
 
     protected function bootstrapDefaults(): void
@@ -117,29 +37,7 @@ class HealthComponent extends Component
         }
 
         $config = require $configFile;
-        $defaults = $config['checks'] ?? [];
-        if (empty($this->checks)) {
-            $this->checks = $defaults;
-            return;
-        }
-
-        foreach ($this->checks as $id => $definition) {
-            if (is_array($definition) && !isset($definition['class']) && !isset($definition['__class']) && isset($defaults[$id])) {
-                $this->checks[$id] = $definition + $defaults[$id];
-            }
-        }
-    }
-
-    protected function buildChecks(): array
-    {
-        $definitions = $this->getCheckDefinitions();
-        $checks = [];
-
-        foreach ($definitions as $id => $definition) {
-            $checks[] = $this->createCheck($id, $definition);
-        }
-
-        return $checks;
+        $this->applyCheckDefaults($config['checks'] ?? []);
     }
 
     protected function getCheckDefinitions(): array
@@ -173,29 +71,6 @@ class HealthComponent extends Component
         $check = Yii::createObject($definition);
 
         return $check;
-    }
-
-    protected function calculateStatus(array $results): string
-    {
-        if (empty($results)) {
-            return CheckResult::STATUS_SKIPPED;
-        }
-
-        $statuses = array_map(static function (CheckResult $result) {
-            return $result->status;
-        }, $results);
-
-        if (in_array(CheckResult::STATUS_CRITICAL, $statuses, true)) {
-            return CheckResult::STATUS_CRITICAL;
-        }
-        if (in_array(CheckResult::STATUS_WARNING, $statuses, true)) {
-            return CheckResult::STATUS_WARNING;
-        }
-        if (count(array_unique($statuses)) === 1 && reset($statuses) === CheckResult::STATUS_SKIPPED) {
-            return CheckResult::STATUS_SKIPPED;
-        }
-
-        return CheckResult::STATUS_OK;
     }
 
     protected function getComponentExistsDetector(): Closure

@@ -8,6 +8,7 @@ use yii\web\Controller;
 use yii\web\Response;
 use Xincheng\Health\CheckResult;
 use Xincheng\Health\HealthComponent;
+use Xincheng\Health\InvalidProbeException;
 
 class HealthController extends Controller
 {
@@ -23,7 +24,7 @@ class HealthController extends Controller
     {
         try {
             return parent::runAction($id, $params);
-        } catch (BadRequestHttpException $e) {
+        } catch (BadRequestHttpException | InvalidProbeException $e) {
             if ($id !== 'readyz' && $id !== 'healthz') {
                 throw $e;
             }
@@ -62,7 +63,7 @@ class HealthController extends Controller
     {
         /** @var HealthComponent $component */
         $component = Yii::$app->get('health');
-        $report = $this->runProbeChecks($component, $full, $checks);
+        $report = $component->runProbeChecks($full, $checks);
 
         Yii::$app->response->format = Response::FORMAT_RAW;
         Yii::$app->response->statusCode = $component->getHttpStatusCode($report['status']);
@@ -80,24 +81,13 @@ class HealthController extends Controller
     {
         /** @var HealthComponent $component */
         $component = Yii::$app->get('health');
-        $report = $this->runProbeChecks($component, $full, $checks);
+        $report = $component->runProbeChecks($full, $checks);
         $statusCode = $component->getHttpStatusCode($report['status']);
 
         Yii::$app->response->format = Response::FORMAT_JSON;
         Yii::$app->response->statusCode = $statusCode;
 
-        $payload = [
-            'status' => $report['status'],
-            'ready' => $statusCode === 200,
-            'timestamp' => $report['timestamp'],
-            'duration' => $report['duration'],
-        ];
-
-        if ($verbose || $statusCode >= 400) {
-            $payload['checks'] = $report['checks'];
-        }
-
-        return $payload;
+        return $component->probePayload($report, (bool)$verbose);
     }
 
     public function actionIndex()
@@ -135,31 +125,5 @@ class HealthController extends Controller
         Yii::$app->response->headers->set('Content-Type', 'text/plain; charset=UTF-8');
 
         return $report['status'];
-    }
-
-    private function runProbeChecks(HealthComponent $component, int $full, ?string $checks): array
-    {
-        if ($checks !== null) {
-            $ids = preg_split('/\\s*,\\s*/', trim($checks), -1, PREG_SPLIT_NO_EMPTY);
-            if (!$ids) {
-                throw new BadRequestHttpException('Specify at least one check ID.');
-            }
-            $report = $component->runChecksByIds($ids);
-            $missing = array_diff($ids, array_column($report['checks'], 'id'));
-            if ($missing) {
-                throw new BadRequestHttpException('Unknown health checks: ' . implode(', ', $missing));
-            }
-            return $report;
-        }
-
-        $originalAutoDiscover = $component->autoDiscover;
-        if (!$full) {
-            $component->autoDiscover = false;
-        }
-        try {
-            return $component->runChecks();
-        } finally {
-            $component->autoDiscover = $originalAutoDiscover;
-        }
     }
 }

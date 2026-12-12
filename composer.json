@@ -1,10 +1,11 @@
 {
   "name": "xincheng/yii2-health",
-  "description": "Health check extension for Yii2 (HTTP + CLI + Kubernetes probes).",
+  "description": "Health checks for Yii2 and Laravel (HTTP + CLI + Kubernetes probes).",
   "type": "yii2-extension",
   "license": "MIT",
   "keywords": [
     "yii2",
+    "laravel",
     "health",
     "healthcheck",
     "kubernetes",
@@ -13,10 +14,10 @@
   ],
   "require": {
     "php": ">=7.4",
-    "yiisoft/yii2": "~2.0.54",
     "ext-json": "*"
   },
   "require-dev": {
+    "yiisoft/yii2": "~2.0.54",
     "phpunit/phpunit": "^9.6 || ^12.5"
   },
   "repositories": [
@@ -41,9 +42,16 @@
     ]
   },
   "extra": {
-    "bootstrap": "Xincheng\\Health\\Bootstrap"
+    "bootstrap": "Xincheng\\Health\\Bootstrap",
+    "laravel": {
+      "providers": [
+        "Xincheng\\Health\\Laravel\\HealthServiceProvider"
+      ]
+    }
   },
   "suggest": {
+    "yiisoft/yii2": "Yii2 integration (~2.0.54)",
+    "laravel/framework": "Laravel integration (^12.0 or ^13.0)",
     "yiisoft/yii2-redis": "Enable Redis health checks",
     "yiisoft/yii2-mongodb": "Enable MongoDB health checks",
     "yiisoft/yii2-elasticsearch": "Enable Elasticsearch health checks",

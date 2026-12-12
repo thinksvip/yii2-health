@@ -1,0 +1,19 @@
+{
+  "name": "integration/laravel-health",
+  "description": "Laravel-only consumer tests for xincheng/yii2-health",
+  "license": "MIT",
+  "require": {
+    "laravel/framework": "^12.0 || ^13.0",
+    "xincheng/yii2-health": "dev-local"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^11.5 || ^12.5"
+  },
+  "repositories": [
+    {
+      "type": "path",
+      "url": "../..",
+      "options": {"versions": {"xincheng/yii2-health": "dev-local"}}
+    }
+  ]
+}
